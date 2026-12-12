@@ -56,6 +56,7 @@ jobs:
           rm -f "$RUNNER_TEMP/qoder-state.tar"
 
       - name: Run Qoder Daily
+        id: claim
         env:
           QODER_TOKENS: ${{ secrets.QODER_TOKENS }}
           QODER_GLOBAL_TOKENS: ${{ secrets.QODER_GLOBAL_TOKENS }}
@@ -63,30 +64,7 @@ jobs:
           QODER_WINDOW_RETRY: "1"
           QODER_WINDOW_RETRY_MAX: "16"
           QODER_WINDOW_RETRY_GAP: "90"
-        run: |
-          python - <<'PYTHON'
-          import contextlib, os, sys
-          with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
-              import qoder_daily as daily
-              accounts = daily.parse_accounts(os.getenv("QODER_TOKENS", ""), "cn")
-              accounts += daily.parse_accounts(os.getenv("QODER_GLOBAL_TOKENS", ""), "global")
-              if len(accounts) != 1:
-                  sys.exit("Expected one Qoder account")
-              account = accounts[0]
-              try:
-                  daily.apply_store(account)
-                  success, message = daily.do_checkin(account)
-              except Exception:
-                  sys.exit("Qoder request failed. Check authentication and connectivity.")
-          if success:
-              print("Daily Credits increase confirmed")
-          elif message == "今日已领取":
-              print("Already claimed today")
-          elif message.startswith("签到已受理"):
-              print("::warning::Claim accepted, balance increase pending confirmation")
-          else:
-              sys.exit("Daily Credits unconfirmed. Check eligibility, device and login.")
-          PYTHON
+        run: python daily_status.py
 
       # Refresh may succeed before a later request fails; retain rotated tokens.
       - name: Encrypt token state
@@ -110,3 +88,17 @@ jobs:
           path: .qoder-cache/state.enc
           key: qoder-state-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
+
+      - name: Report claim status
+        if: ${{ always() && steps.claim.outputs.result != '' }}
+        env:
+          RESULT: ${{ steps.claim.outputs.result }}
+          QODER_REPORT_URL: ${{ secrets.QODER_REPORT_URL }}
+          QODER_REPORT_KEY: ${{ secrets.QODER_REPORT_KEY }}
+        run: |
+          python - <<'PYTHON'
+          import daily_status, os
+          if not daily_status.submit(os.environ["RESULT"]):
+              raise SystemExit("Status delivery failed")
+          print("Status delivered")
+          PYTHON

@@ -653,6 +653,10 @@ def minimal_sash_headers(token):
     }
 
 
+class LoginExpired(RuntimeError):
+    """Confirmed credential rejection after renewal was attempted."""
+
+
 def refresh_account(account):
     refresh = account.get("refresh", "")
     if not refresh:
@@ -678,8 +682,12 @@ def refresh_account(account):
             },
             form={"refresh_token": refresh},
         )
-    if response.status_code in (401, 403):
-        raise RuntimeError("刷新令牌已失效或与地区不符，请重新登录")
+    if quota_cooldown(response)[0]:
+        raise RuntimeError("额度受限")
+    if response.status_code == 401 or (response.status_code in (200, 400, 403) and (
+            first_text(json_of(response).get("code")) in ("105", "10019901001", "invalid_grant")
+            or re.search(r"invalid_grant|invalid[_ ](?:refresh[_ ])?token|token.{0,20}(?:expired|invalid|revoked)|令牌.{0,8}失效", response_text(response), re.I))):
+        raise LoginExpired("刷新令牌已失效或与地区不符，请重新登录")
     if response.status_code >= 400:
         raise RuntimeError("刷新令牌失败: HTTP %s %s" % (
             response.status_code, response_text(response)[:160]))
@@ -1117,6 +1125,10 @@ def fetch_campaign_rows(account):
     quota_kind, quota_seconds = quota_cooldown(response)
     if quota_kind:
         return [], response, risk_note, quota_cooldown_message(quota_kind, quota_seconds)
+    if account.get("_report_login") and (response.status_code == 401 or
+            (response.status_code in (200, 400, 403) and auth_dead_response(response)
+             and (response.status_code != 403 or str(json_of(response).get("code")) in ("105","10019901001")))):
+        raise LoginExpired("登录已失效")
     if response.status_code in (401, 403):
         return [], response, risk_note, "签到活动查询失败（HTTP %s），请确认凭证有效且地区选择正确" % response.status_code
     if auth_dead_response(response):
