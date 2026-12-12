@@ -7,7 +7,7 @@ name: Qoder Daily (Account 2)
 #   1. Settings -> Secrets and variables -> Actions 新建：
 #        QODER_GLOBAL_TOKENS_2 = 备注|dt-...|drt-...
 #        QODER_CACHE_KEY      = 任意长随机串（加密持久化设备身份，可与其他工作流复用）
-#   2. 本工作流每天北京时间 10:05 自动运行，也可在 Actions 页手动 Run workflow。
+#   2. 本工作流仅可在 Actions 页手动 Run workflow。
 #
 # 注意：这里刻意不注入 QODER_MACHINE_TOKEN / MACHINE_CODE / MACHINE_TYPE，
 # 也不注入 QODER_RUNTIME_INFO / QODER_UMID_*；否则会复用账号1 的设备身份。
@@ -15,8 +15,6 @@ name: Qoder Daily (Account 2)
 # 避免 GitHub hosted runner 的主机名逐次变化。
 
 on:
-  schedule:
-    - cron: "5 2 * * *"
   workflow_dispatch:
 
 permissions:

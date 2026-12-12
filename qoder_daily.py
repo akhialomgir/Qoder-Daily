@@ -142,7 +142,7 @@ def request(method, url, headers=None, body=None, timeout=20, retries=3, form=No
                 headers=headers or {},
                 json=body if body is not None and form is None else None,
                 data=form,
-                timeout=timeout, verify=False,
+                timeout=timeout, verify=True,
             )
         except Exception as error:
             last = error
@@ -467,7 +467,7 @@ def run_umid_component(component, uid):
 def http_get_bytes(url, timeout=60):
     session = requests.Session()
     session.trust_env = False
-    response = session.get(url, timeout=timeout, verify=False)
+    response = session.get(url, timeout=timeout, verify=True)
     response.raise_for_status()
     return response.content
 
@@ -1348,7 +1348,7 @@ def do_pro_upgrade(account):
 def post_json(url, payload, timeout=20):
     session = requests.Session()
     session.trust_env = False
-    return session.post(url, json=payload, timeout=timeout, verify=False)
+    return session.post(url, json=payload, timeout=timeout, verify=True)
 
 
 def _env(name):
@@ -1427,7 +1427,7 @@ def notify_ql(title, content):
         session = requests.Session()
         session.trust_env = False
         answer = session.post(endpoint + "/api/system/notify?token=" + token,
-                              json={"title": title, "content": content}, timeout=15, verify=False)
+                              json={"title": title, "content": content}, timeout=15, verify=True)
         return str(json_of(answer).get("code")) in ("0", "200")
     except Exception:
         return False

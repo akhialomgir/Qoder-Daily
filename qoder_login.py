@@ -104,7 +104,7 @@ def request(method, url, headers=None, timeout=20, retries=3):
             options = {
                 "headers": headers or {},
                 "timeout": timeout,
-                "verify": False,
+                "verify": True,
             }
             proxy = os.getenv("QODER_PROXY", "").strip()
             if proxy:

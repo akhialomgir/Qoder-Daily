@@ -1,11 +1,9 @@
 name: Qoder Daily
 
 on:
-  # 上游仓库默认不跑定时，避免空跑。
-  # fork 后想启用定时：把下面两行取消注释（cron 用 UTC，北京时间 = UTC+8）。
-  # 北京时间 每天 10:05（活动 10:00 开窗）
-  # schedule:
-  #   - cron: "5 2 * * *"
+  # 每天北京时间 10:05
+  schedule:
+    - cron: "5 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -25,6 +23,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -59,22 +59,34 @@ jobs:
         env:
           QODER_TOKENS: ${{ secrets.QODER_TOKENS }}
           QODER_GLOBAL_TOKENS: ${{ secrets.QODER_GLOBAL_TOKENS }}
-          QODER_MACHINE_TOKEN: ${{ secrets.QODER_MACHINE_TOKEN }}
-          QODER_MACHINE_CODE: ${{ secrets.QODER_MACHINE_CODE }}
-          QODER_MACHINE_TYPE: ${{ secrets.QODER_MACHINE_TYPE }}
-          QODERCN_RUNTIME_INFO: ${{ secrets.QODERCN_RUNTIME_INFO }}
-          QODER_RUNTIME_INFO: ${{ secrets.QODER_RUNTIME_INFO }}
-          QODER_UMID_PATH: ${{ secrets.QODER_UMID_PATH }}
-          QODER_UMID_NO_INSTALL: ${{ secrets.QODER_UMID_NO_INSTALL }}
-          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
-          BARK_URL: ${{ secrets.BARK_URL }}
-          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
-          DINGTALK_WEBHOOK: ${{ secrets.DINGTALK_WEBHOOK }}
-          DINGTALK_SECRET: ${{ secrets.DINGTALK_SECRET }}
+          QODER_MACHINE_HOSTNAME: qoder-daily
           QODER_WINDOW_RETRY: "1"
           QODER_WINDOW_RETRY_MAX: "16"
           QODER_WINDOW_RETRY_GAP: "90"
-        run: python qoder_daily.py
+        run: |
+          python - <<'PYTHON'
+          import contextlib, os, sys
+          with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+              import qoder_daily as daily
+              accounts = daily.parse_accounts(os.getenv("QODER_TOKENS", ""), "cn")
+              accounts += daily.parse_accounts(os.getenv("QODER_GLOBAL_TOKENS", ""), "global")
+              if len(accounts) != 1:
+                  sys.exit("Expected one Qoder account")
+              account = accounts[0]
+              try:
+                  daily.apply_store(account)
+                  success, message = daily.do_checkin(account)
+              except Exception:
+                  sys.exit("Qoder request failed. Check authentication and connectivity.")
+          if success:
+              print("Daily Credits increase confirmed")
+          elif message == "今日已领取":
+              print("Already claimed today")
+          elif message.startswith("签到已受理"):
+              print("::warning::Claim accepted, balance increase pending confirmation")
+          else:
+              sys.exit("Daily Credits unconfirmed. Check eligibility, device and login.")
+          PYTHON
 
       # Refresh may succeed before a later request fails; retain rotated tokens.
       - name: Encrypt token state
