@@ -41,11 +41,11 @@ jobs:
               def redirect_request(self, *args):
                   return None
           try:
-              req = urllib.request.Request(os.environ["REPORT_URL"], headers={"Authorization":"Bearer "+os.environ["REPORT_KEY"]})
+              req = urllib.request.Request(os.environ["REPORT_URL"], headers={"Authorization":"Bearer "+os.environ["REPORT_KEY"], "User-Agent":"QoderDaily/1.0","Accept":"application/json"})
               with urllib.request.build_opener(NoRedirect).open(req, timeout=12) as response:
                   done = json.load(response).get("done") is True
-          except Exception:
-              print("Status unavailable, continue with claim")
+          except Exception as e:
+              print("Status unavailable, continue with claim",type(e).__name__,getattr(e,"code",0))
               done = False
           if done:
               print("Already confirmed for current cycle. Skipping.")
