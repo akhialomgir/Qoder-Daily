@@ -1,10 +1,18 @@
 name: Qoder Daily
 
 on:
-  # 每天北京时间 10:05
+  # 北京时间 10:05，补签 10:37、12:23、18:47
   schedule:
     - cron: "5 2 * * *"
+    - cron: "37 2 * * *"
+    - cron: "23 4 * * *"
+    - cron: "47 10 * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Ignore previous claim confirmation (e.g. after changing account)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +22,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      done: ${{ steps.state.outputs.done }}
+    steps:
+      - name: Check current reward cycle
+        id: state
+        if: ${{ !inputs.force }}
+        env:
+          REPORT_URL: ${{ secrets.QODER_REPORT_URL }}
+          REPORT_KEY: ${{ secrets.QODER_REPORT_KEY }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          try:
+              req = urllib.request.Request(os.environ["REPORT_URL"], headers={"Authorization":"Bearer "+os.environ["REPORT_KEY"]})
+              with urllib.request.build_opener(NoRedirect).open(req, timeout=12) as response:
+                  done = json.load(response).get("done") is True
+          except Exception:
+              print("Status unavailable, continue with claim")
+              done = False
+          if done:
+              print("Already confirmed for current cycle. Skipping.")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  print("done=true", file=out)
+          PYTHON
   run:
+    needs: check
+    if: needs.check.outputs.done != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
